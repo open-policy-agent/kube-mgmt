@@ -29,13 +29,16 @@ spec:
     port: 443
     targetPort: 443
 ---
-apiVersion: extensions/v1beta1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
     app: opa
   name: opa
 spec:
+  selector:
+    matchLabels:
+      app: opa
   replicas: 1
   template:
     metadata:
