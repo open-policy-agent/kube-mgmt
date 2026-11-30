@@ -7,6 +7,8 @@ package opa
 import (
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 )
@@ -47,7 +49,7 @@ func TestHTTPClientMakePatch(t *testing.T) {
 			op:     "remove",
 			value:  "",
 			want: `[{
-				"path": "/type/default/foo",
+				"path": "/default/foo",
 				"op": "remove"
 			}]`,
 		},
@@ -57,7 +59,7 @@ func TestHTTPClientMakePatch(t *testing.T) {
 			op:     "remove",
 			value:  "",
 			want: `[{
-				"path": "/type1/subtypeA/default/foo",
+				"path": "/default/foo",
 				"op": "remove"
 			}]`,
 		},
@@ -88,6 +90,48 @@ func TestHTTPClientMakePatch(t *testing.T) {
 		}
 	}
 
+}
+
+func TestHTTPClientPatchDataScope(t *testing.T) {
+	tests := []struct {
+		name   string
+		prefix string
+		url    string
+	}{
+		{"unprefixed", "", "/v1/data"},
+		{"pod cache", "kubernetes/pods", "/v1/data/kubernetes/pods"},
+		{"custom replication path", "inventory/deployments", "/v1/data/inventory/deployments"},
+		{"trimmed prefix", "/kubernetes/pods/", "/v1/data/kubernetes/pods"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPatch || r.URL.Path != tc.url {
+					t.Errorf("request = %s %s, want PATCH %s", r.Method, r.URL.Path, tc.url)
+				}
+				var patch []struct {
+					Path string `json:"path"`
+					Op   string `json:"op"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+					t.Errorf("decode patch: %v", err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if len(patch) != 1 || patch[0].Path != "/default/example" || patch[0].Op != "remove" {
+					t.Errorf("patch = %+v, want remove /default/example relative to the request URL", patch)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+
+			client := New(server.URL+"/v1", "").Prefix(tc.prefix)
+			if err := client.PatchData("default/example", "remove", nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
 func mustMakePatch(client *httpClient, path, op string, value *interface{}) interface{} {
