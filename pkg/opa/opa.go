@@ -80,7 +80,8 @@ func (c *httpClient) PatchData(path string, op string, value *interface{}) error
 	if err != nil {
 		return err
 	}
-	resp, err := c.do("PATCH", slashPath("data"), buf)
+	// OPA authorizes the collection URL. Patch paths are relative to that collection.
+	resp, err := c.do("PATCH", slashPath("data", c.prefix), buf)
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func (c *httpClient) makePatch(path, op string, value *interface{}) (io.Reader, 
 		Value *interface{} `json:"value,omitempty"`
 	}{
 		{
-			Path:  slashPath(c.prefix, path),
+			Path:  slashPath(path),
 			Op:    op,
 			Value: value,
 		},
