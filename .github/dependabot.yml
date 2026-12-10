@@ -1,0 +1,8 @@
+version: 2
+updates:
+  - package-ecosystem: helm
+    directory: /charts/opa-kube-mgmt
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: openpolicyagent/opa
